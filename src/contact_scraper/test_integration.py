@@ -16,7 +16,7 @@ SITES = [
 ]
 
 EXPECTED_KEYS = [
-    'domain', 'title', 'description',
+    'domain', 'title', 'description', 'contact_page',
     'emails', 'phones',
     'linkedins', 'twitters', 'instagrams', 'facebooks', 'youtubes', 'tiktoks',
     'pinterests', 'discords', 'snapchats', 'threads', 'telegrams', 'reddits',
@@ -27,7 +27,7 @@ EXPECTED_KEYS = [
     'error',   # always last; None on success, reason string on failure
 ]
 
-LIST_KEYS = EXPECTED_KEYS[3:-1]   # everything after the scalar identity keys
+LIST_KEYS = EXPECTED_KEYS[4:-1]   # everything after the scalar identity keys and contact_page
 
 
 def check_contract(result):

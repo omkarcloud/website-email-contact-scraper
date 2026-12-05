@@ -1,11 +1,11 @@
 # Standalone unit checks for aggregate.py (synthetic page records, no network,
 # no fixtures): python3 -m src.contact_scraper.test_aggregate
 
-from .aggregate import OUTPUT_KEYS, build_output, empty_output
+from .aggregate import OUTPUT_KEYS, build_output, email_with_real_ending, empty_output, first_contact_page
 from .html_text import html_to_soup, page_meta
 
 EXPECTED_KEYS = [
-    'domain', 'title', 'description',
+    'domain', 'title', 'description', 'contact_page',
     'emails', 'phones',   # phones_uncertain removed from the product
     'linkedins', 'twitters', 'instagrams', 'facebooks', 'youtubes',
     'tiktoks', 'pinterests', 'discords', 'snapchats', 'threads',
@@ -17,7 +17,7 @@ EXPECTED_KEYS = [
 ]
 
 DATA_KEYS = EXPECTED_KEYS[:-1]
-LIST_KEYS = EXPECTED_KEYS[3:-1]   # everything after the scalar identity keys
+LIST_KEYS = EXPECTED_KEYS[4:-1]   # everything after the scalar identity keys and contact_page
 
 
 def page(url, weight_class='other', is_homepage=False, emails=None,
@@ -232,6 +232,26 @@ def test_page_meta():
     assert list(out.keys()) == EXPECTED_KEYS
 
 
+def test_email_with_real_ending():
+    assert email_with_real_ending('hello+support@hashnode.comcode') == 'hello+support@hashnode.com'
+    assert email_with_real_ending('sales@acme.co.uk') == 'sales@acme.co.uk'
+    assert email_with_real_ending('info@acme.berlin') == 'info@acme.berlin'
+    assert email_with_real_ending('guardrails@scale.explore') is None
+    assert email_with_real_ending('nobody@localhost') is None
+
+
+def test_contact_page():
+    out = build_output('acme.com', [], title='Acme', contact_page='https://acme.com/contact-us')
+    assert out['contact_page'] == 'https://acme.com/contact-us'
+    assert list(out.keys()) == EXPECTED_KEYS
+    assert empty_output('acme.com')['contact_page'] is None
+    # a "Contact" anchor that points at Cloudflare's email-protection link is no contact page
+    protected = 'https://acme.com/cdn-cgi/l/email-protection#463533'
+    assert first_contact_page([('https://acme.com/', None), (protected, 100)]) is None
+    assert first_contact_page([(protected, 100), ('https://acme.com/contact-us', 100)]) == 'https://acme.com/contact-us'
+    assert first_contact_page([('https://acme.com/impressum', 90)]) is None
+
+
 def main():
     test_empty_output()
     test_page_meta()
@@ -241,6 +261,8 @@ def main():
     test_free_mail_penalty()
     test_phone_semantic_merge()
     test_tie_break_first_seen()
+    test_email_with_real_ending()
+    test_contact_page()
 
 
 if __name__ == '__main__':

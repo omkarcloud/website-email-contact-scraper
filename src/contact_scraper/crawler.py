@@ -76,8 +76,13 @@ _tld_extract = tldextract.TLDExtract(suffix_list_urls=())
 # Whole path segments / whole nav labels only. Substring matching classified
 # product pages like /google-maps-with-contact-details as contact pages, which
 # both wasted crawl budget and inflated their page weight in ranking.
+# The keyword score of a contact page (contact, contact-us, kontakt,
+# get-in-touch, ...): the first crawled page with it is the answer's
+# `contact_page`.
+CONTACT_PAGE_SCORE = 100
+
 _KEYWORD_BUCKETS = [
-    (100, re.compile(r'^(contact(-?(us|details|form|info|sales))?|kontakt(formular|-aufnehmen)?|contactos?|get-in-touch|reach-us)$')),
+    (CONTACT_PAGE_SCORE, re.compile(r'^(contact(-?(us|details|form|info|sales))?|kontakt(formular|-aufnehmen)?|contactos?|get-in-touch|reach-us)$')),
     (90,  re.compile(r'^(impressum|imprint|legal-notice|mentions-legales)$')),
     (80,  re.compile(r'^(about(-?us)?|team|our-team|meet-the-team|people|company|who-we-are|ueber-uns|uber-uns|ber-uns)$')),
     # 70 = the tech-detection targets (job boards, blog CMSes live there).
@@ -549,6 +554,7 @@ def _crawl_site(query, fetch, on_page_kept, fetch_many=None, session=None,
             visited.add(final_norm)
             rec = {'page': page, 'depth': depth,
                    'weight_class': classify_page_weight(kw, False),
+                   'keyword_score': kw,
                    'is_homepage': False}
             out['pages'].append(rec)
             if on_page_kept:

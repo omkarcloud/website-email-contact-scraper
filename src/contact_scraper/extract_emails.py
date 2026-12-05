@@ -6,6 +6,7 @@ import html
 import re
 from urllib.parse import unquote
 
+from .aggregate import email_with_real_ending
 from .html_text import in_footer, scan_safe_text
 from .social_regexes import (
     EMAIL_REGEX,
@@ -136,6 +137,12 @@ def extract_emails(page):
             return
         value = candidate.lower()
         if _is_false_positive(value):
+            return
+        # page text glues the next word on ("...acme.com" + "Contact"): the
+        # address with its real ending, or none for a made-up ending. After
+        # the asset check: logo@2x.png must not become logo@2x.pn
+        value = email_with_real_ending(value)
+        if value is None or _is_false_positive(value):
             return
         hit = hits.get(value)
         if hit:

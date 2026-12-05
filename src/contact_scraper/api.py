@@ -17,7 +17,7 @@ from botasaurus.task import task
 
 from . import chrome_manager
 from . import crawler
-from .aggregate import build_output, empty_output
+from .aggregate import build_output, empty_output, first_contact_page
 from .extract_emails import extract_emails
 from .extract_phones import extract_phones, region_from_domain
 from .extract_socials import extract_socials
@@ -199,8 +199,11 @@ def _scrape_single(query, mode):
         home = crawl['pages'][0]['page']  # crawler always appends the homepage first
         technologies = pipeline.finish(crawl['pages'])
         title, description = page_meta(home.soup)
+        # the first contact page the crawl read (crawl order = link score order)
+        contact_page = first_contact_page((rec['page'].url, rec.get('keyword_score'))
+                                          for rec in crawl['pages'])
         return build_output(domain, page_records, technologies=technologies,
-                            title=title, description=description)
+                            title=title, description=description, contact_page=contact_page)
     finally:
         pipeline.shutdown()
         _collect_garbage_throttled()

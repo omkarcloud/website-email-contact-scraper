@@ -48,6 +48,7 @@ overview_view = View(
     [
         Field("domain"),
         Field("title"),
+        Field("contact_page"),
         CustomField("emails", map=_join_values("emails")),
         CustomField("phones", map=_join_values("phones")),
         CustomField("linkedins", map=_join_values("linkedins")),

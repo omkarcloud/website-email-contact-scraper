@@ -134,6 +134,17 @@ def test_placeholder_emails():
     assert sorted(values) == ['jane.doe@acme-test.com', 'sales@acme-test.com'], values
 
 
+def test_glued_and_made_up_endings():
+    # Page text glues the next word onto an address ("hashnode.com" + "code"):
+    # the address is cut back to its real ending. A made-up ending
+    # ("scale.explore") is no email.
+    html = ('<p>Write to <span>hello+support@acme-test.com</span><code>code</code></p>'
+            '<div><span>team@acme-test.co.uk</span>Contact</div>'
+            '<p>guardrails@scale.explore</p>')
+    values = [h['value'] for h in extract_emails(build_page('https://acme-test.com/', html))]
+    assert values == ['hello+support@acme-test.com', 'team@acme-test.co.uk'], values
+
+
 def main():
     test_decode_cfemail()
     test_deobfuscate_text()
@@ -141,6 +152,7 @@ def main():
     test_obfuscated_emails_fixture()
     test_cloudflare_fixture()
     test_hostile_pages()
+    test_glued_and_made_up_endings()
 
 
 if __name__ == '__main__':

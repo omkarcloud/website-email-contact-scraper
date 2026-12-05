@@ -18,6 +18,7 @@ Every contact carries the pages it was found on, and the company's real one is f
   "domain": "stripe.com",
   "title": "Stripe | Financial Infrastructure to Grow Your Revenue",
   "description": "Stripe is a financial services platform that helps all types of businesses accept payments, build flexible billing models and manage money movement.",
+  "contact_page": "https://stripe.com/contact/sales",
   "emails": [
     { "value": "sales@stripe.com", "sources": ["https://stripe.com/blog"], "is_likely_official": true }
   ],
@@ -82,6 +83,7 @@ scrape_contacts(["stripe.com"])
 {
   "domain": "stripe.com",
   "title": "Stripe | Financial Infrastructure to Grow Your Revenue",
+  "contact_page": "https://stripe.com/contact/sales",
   "emails": [
     { "value": "sales@stripe.com", "sources": ["https://stripe.com/blog"], "is_likely_official": true }
   ],

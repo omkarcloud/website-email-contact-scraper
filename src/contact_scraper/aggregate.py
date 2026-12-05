@@ -9,10 +9,12 @@ import difflib
 import functools
 import os
 import re
+from urllib.parse import urlsplit
 
 import phonenumbers
 import tldextract
 
+from .crawler import CONTACT_PAGE_SCORE
 from .social_regexes import PLATFORM_REGEX_STRINGS
 
 PAGE_WEIGHTS = {'homepage': 5, 'contact': 4, 'about': 3, 'other': 1}
@@ -32,11 +34,12 @@ FREE_MAIL_DOMAINS = {'web.de'}
 PLATFORM_KEYS = list(PLATFORM_REGEX_STRINGS)
 # phones_uncertain was removed from the product: uncertain text matches
 # are dropped at extraction time and never reach aggregation.
-OUTPUT_KEYS = (['domain', 'title', 'description',
+# `contact_page`: the link of the site's contact page, or None.
+OUTPUT_KEYS = (['domain', 'title', 'description', 'contact_page',
                 'emails', 'phones']
                + PLATFORM_KEYS + ['technologies'])
 # First list-valued key in OUTPUT_KEYS; everything before it is scalar.
-_FIRST_LIST_KEY = 3
+_FIRST_LIST_KEY = 4
 
 _NON_ALNUM_RE = re.compile(r'[^a-z0-9]')
 
@@ -323,7 +326,7 @@ def _hits(page_records, field):
 
 
 def empty_output(domain, error=None):
-    out = {'domain': domain, 'title': None, 'description': None}
+    out = {'domain': domain, 'title': None, 'description': None, 'contact_page': None}
     for key in OUTPUT_KEYS[_FIRST_LIST_KEY:]:
         out[key] = []
     # Always present, always the LAST key: None on success, reason string
@@ -332,8 +335,53 @@ def empty_output(domain, error=None):
     return out
 
 
+def has_public_suffix(host):
+    """True when `host` ends in a real domain ending (com, co.uk, agency,
+    berlin, ...) with a name before it."""
+    ext = _tld_extract(host or '')
+    return bool(ext.suffix and ext.domain)
+
+
+def email_with_real_ending(value):
+    """The address with a real domain ending (has_public_suffix). As it is
+    when it has one. When page text glued the next word onto it
+    ("hello@acme.com" + "Contact" read as "hello@acme.comcontact"), cut back
+    to the longest real ending ("hello@acme.com"). None when no cut gives
+    one: a made-up ending ("guardrails@scale.explore") is no email."""
+    local, at, host = (value or '').rpartition('@')
+    if not at:
+        return None
+    if has_public_suffix(host):
+        return value
+    head, dot, last = host.rpartition('.')
+    if not dot:
+        return None
+    for end in range(len(last) - 1, 1, -1):
+        if has_public_suffix(f'{head}.{last[:end]}'):
+            return f'{local}@{head}.{last[:end]}'
+    return None
+
+
+def is_cloudflare_endpoint(url):
+    """True for Cloudflare's own paths on a site (/cdn-cgi/...: the email-
+    protection link a "Contact us" anchor often points at, challenge pages):
+    a link a crawl may follow, never a page of the site."""
+    try:
+        return urlsplit(url or '').path.startswith('/cdn-cgi/')
+    except ValueError:
+        return False
+
+
+def first_contact_page(pages):
+    """The first of (url, keyword score) pairs, in crawl order, that is a
+    contact page: scored as one by the link that led to it (its path or its
+    anchor text), and no Cloudflare endpoint. None when there is none."""
+    return next((url for url, score in pages
+                 if score == CONTACT_PAGE_SCORE and not is_cloudflare_endpoint(url)), None)
+
+
 def build_output(domain, page_records, technologies=None,
-                 title=None, description=None):
+                 title=None, description=None, contact_page=None):
     site_ext = _tld_extract(domain or '')
     site_domain = (site_ext.registered_domain or domain or '').lower()
     domain_label = site_ext.domain.lower()
@@ -341,6 +389,7 @@ def build_output(domain, page_records, technologies=None,
     out = empty_output(domain)
     out['title'] = title
     out['description'] = description
+    out['contact_page'] = contact_page
     out['emails'] = _finalize(
         _merge(_hits(page_records, 'emails'), 'value'),
         lambda e: _email_bonus(e['value'], site_domain))
