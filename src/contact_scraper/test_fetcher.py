@@ -8,7 +8,7 @@
 from .fetcher import (ERR_CHALLENGE_REFUSED, ERR_CHALLENGE_TIMEOUT,
                       _browser_light_get, _fetch_page_browser,
                       fetch_pages_light, is_cloudflare,
-                      is_cloudflare_challenge_html, needs_browser)
+                      is_cloudflare_challenge_html, needs_browser, wall_error)
 
 INTERSTITIAL = ('<html><head><title>Just a moment...</title></head><body>'
                 '<script>(function(){window._cf_chl_opt = {cvId: "3"};})();</script></body></html>')
@@ -168,7 +168,47 @@ def test_fetch_pages_light_transport_failure_still_falls_back():
     assert out[0]['html'] == REAL and out[0]['mode_used'] == 'csr', out[0]
 
 
+def _page(html, status=200):
+    return {'final_url': 'https://shield.com/', 'status': status, 'html': html,
+            'mode_used': 'csr', 'headers': {}, 'error': None}
+
+
+NAV = ''.join(f'<a href="/p{i}">Page {i}</a>' for i in range(8))
+ACCESS_DENIED = ('<html><head><title>Access Denied</title></head><body><h1>Access Denied</h1>'
+                 "<p>You don't have permission to access this page.</p></body></html>")
+DATADOME = ("<html><head><title>shield.com</title></head><body><script>var dd={'rt':'c','cid':'x'}"
+            '</script><script src="https://ct.captcha-delivery.com/c.js"></script></body></html>')
+AKAMAI_CHALLENGE = '<html><body><div id="sec-if-cpt-container"></div></body></html>'
+
+
+def test_wall_error_names_the_walls_a_browser_is_shown():
+    # a block status on a page that links nowhere (Akamai, nginx, a region notice)
+    assert wall_error(_page(ACCESS_DENIED, 403)) == 'blocked: the site answered 403 to the browser'
+    assert wall_error(_page('<html><body><h1>429 Too Many Requests</h1></body></html>', 429)) == \
+        'blocked: the site answered 429 to the browser'
+    # a vendor's challenge page: with its block status, or with a 200 around no text
+    assert wall_error(_page(PERIMETERX, 403)) == 'blocked: the challenge page did not clear'
+    assert wall_error(_page(DATADOME, 403)) == 'blocked: the challenge page did not clear'
+    assert wall_error(_page(AKAMAI_CHALLENGE, 200)) == 'blocked: the challenge page did not clear'
+
+
+def test_wall_error_leaves_real_pages_alone():
+    assert wall_error(_page(REAL)) is None
+    assert wall_error(_page('', 403)) is None                  # nothing was loaded: the fetch error speaks
+    # a website that answers 403 with its real homepage
+    assert wall_error(_page(f'<html><body><nav>{NAV}</nav><p>Shield Co</p></body></html>', 403)) is None
+    # Imperva's script sits on every real page it serves ("_Incapsula_" is a challenge marker)
+    imperva = '<script src="/_Incapsula_Resource?SWJIYLWA=719d34d31c8e3a6e"></script>'
+    assert wall_error(_page(f'<html><body><nav>{NAV}</nav><p>Shield Co</p>{imperva}</body></html>')) is None
+    one_pager = '<p>' + 'Shield Co makes shields, and has done so since 1999. ' * 15 + '</p>'
+    assert wall_error(_page(f'<html><body><a href="/contact">Contact</a>{one_pager}{imperva}</body></html>')) is None
+    # a 404 or a 500 is the site's own answer, not a wall
+    assert wall_error(_page('<html><body><h1>Not Found</h1></body></html>', 404)) is None
+
+
 def main():
+    test_wall_error_names_the_walls_a_browser_is_shown()
+    test_wall_error_leaves_real_pages_alone()
     test_is_cloudflare_gate()
     test_browser_timeout_drops_interstitial()
     test_browser_refused_clears_host_cookies()

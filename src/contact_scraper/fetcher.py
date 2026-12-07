@@ -66,6 +66,20 @@ CHALLENGE_MARKERS = (
 # to stop extracting from (and enqueuing links off) the interstitial.
 ERR_CHALLENGE_TIMEOUT = 'blocked: cloudflare challenge did not clear'
 ERR_CHALLENGE_REFUSED = 'blocked: cloudflare refused this ip'
+# ... and for the walls of every other vendor, as the BROWSER was shown them
+# (wall_error below).
+ERR_WALL_CHALLENGE = 'blocked: the challenge page did not clear'
+ERR_WALL_STATUS = 'blocked: the site answered {status} to the browser'
+
+# A wall's own page links almost nowhere: Akamai's "Access Denied", nginx's
+# "403 Forbidden", DataDome's captcha page and a "not available in your
+# region" notice carry 0-2 links. A website that answers 403 with its real
+# homepage carries its navigation, and so does a real page that only embeds
+# a vendor's script (Imperva puts "/_Incapsula_Resource" on every page it
+# serves, which CHALLENGE_MARKERS matches).
+WALL_MAX_LINKS = 5
+# ... and, where no block status came with it, says almost nothing.
+WALL_MAX_TEXT = 600
 
 
 def _is_challenge_html(html):
@@ -97,6 +111,27 @@ def is_cloudflare(result):
         return True
     return 'id="cf-error-details"' in html and (
         'Sorry, you have been blocked' in html or 'You are unable to access' in html)
+
+
+def wall_error(result):
+    """The 'blocked: ...' error of a page a BROWSER loaded that is still a
+    wall, None for a real page. A wall here is a page that links almost
+    nowhere and either came with a block status (403, 429, 503) or carries a
+    vendor's challenge markup around almost no text. Asked of the seed only:
+    the homepage of a crawl must never be the wall's page (it came back as a
+    "success" titled "Access Denied" with no contacts).
+    Cloudflare's own outcomes are settled before this is asked
+    (ERR_CHALLENGE_*)."""
+    html = result.get('html') or ''
+    if not html or html.lower().count('<a ') >= WALL_MAX_LINKS:
+        return None
+    challenge = _is_challenge_html(html)
+    status = result.get('status')
+    if status in BLOCK_STATUSES:
+        return ERR_WALL_CHALLENGE if challenge else ERR_WALL_STATUS.format(status=status)
+    if challenge and len(soup_to_text(html_to_soup(html))) < WALL_MAX_TEXT:
+        return ERR_WALL_CHALLENGE
+    return None
 
 
 # App-shell mounts: a tiny html body with only one of these and almost no links

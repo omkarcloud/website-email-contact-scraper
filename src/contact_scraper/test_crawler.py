@@ -618,27 +618,73 @@ def test_crawl_cf_second_try_clears():
     assert len([c for c in calls if c[1] == 'csr']) == 2, calls
 
 
-def test_crawl_non_cf_block_keeps_old_behaviour():
-    # PerimeterX seed, browser served the same interstitial: no Cloudflare
-    # retry, no error-out - the pre-existing escalation behaviour, unchanged.
+AKAMAI_DENIED = ('<html><head><title>Access Denied</title></head><body><h1>Access Denied</h1>'
+                 "<p>You don't have permission to access this page.</p></body></html>")
+BUSY_HOME_403 = ('<html><head><title>Shield Co</title></head><body><nav>'
+                 + ''.join(f'<a href="/p{i}">Page {i}</a>' for i in range(8))
+                 + '</nav><p>Plenty of real homepage text, served with a 403 all the same.</p></body></html>')
+
+
+def test_crawl_non_cf_wall_the_browser_was_shown_is_an_error():
+    # PerimeterX seed, the browser was served the same interstitial: that
+    # ends the crawl with a 'blocked: ...' error instead of a "success" built
+    # from the wall's page. Still no Cloudflare retry: one browser navigation.
     calls = []
     fetch = _seed_fetch(PX_INTERSTITIAL, lambda n: {
         'final_url': 'https://shield.com/', 'status': 403, 'html': PX_INTERSTITIAL,
         'error': None}, calls)
     result = crawl_site('shield.com', fetch=fetch, mode='homepage')
-    assert result['error'] is None, result['error']
-    assert len(result['pages']) == 1
+    assert result['error'] == 'blocked: the challenge page did not clear', result['error']
+    assert result['pages'] == [] and result['browser_used'] is True
     assert len([c for c in calls if c[1] == 'csr']) == 1, calls
 
 
-def test_crawl_non_cf_browser_unavailable_keeps_old_behaviour():
+def test_crawl_block_status_on_a_linkless_page_is_an_error():
+    # Akamai's "Access Denied": no vendor markup at all, a 403 on a page
+    # with no links.
+    calls = []
+    fetch = _seed_fetch(AKAMAI_DENIED, lambda n: {
+        'final_url': 'https://shield.com/', 'status': 403, 'html': AKAMAI_DENIED,
+        'error': None}, calls)
+    result = crawl_site('shield.com', fetch=fetch)
+    assert result['error'] == 'blocked: the site answered 403 to the browser', result['error']
+    assert result['pages'] == []
+
+
+def test_crawl_block_status_with_the_real_homepage_is_kept():
+    # A website that answers 403 with its real page (its navigation is
+    # there): not a wall, crawled as before.
+    calls = []
+    fetch = _seed_fetch(AKAMAI_DENIED, lambda n: {
+        'final_url': 'https://shield.com/', 'status': 403, 'html': BUSY_HOME_403,
+        'error': None}, calls)
+    result = crawl_site('shield.com', fetch=fetch, mode='homepage')
+    assert result['error'] is None, result['error']
+    assert len(result['pages']) == 1
+
+
+def test_crawl_non_cf_wall_with_no_browser_is_an_error():
+    # The browser never ran (busy box) and the plain fetch holds the wall's
+    # page: an error too, never the homepage.
     calls = []
     fetch = _seed_fetch(PX_INTERSTITIAL, lambda n: {
         'final_url': 'https://shield.com/', 'status': None, 'html': '',
         'error': 'browser busy: no warm chrome in 180s'}, calls)
     result = crawl_site('shield.com', fetch=fetch, mode='homepage')
+    assert result['error'] == 'blocked: the challenge page did not clear', result['error']
+    assert result['pages'] == []
+
+
+def test_crawl_block_status_real_page_with_no_browser_keeps_the_plain_page():
+    # ... while a 403 that came with the real homepage is kept when the
+    # browser never ran, as before.
+    calls = []
+    fetch = _seed_fetch(BUSY_HOME_403, lambda n: {
+        'final_url': 'https://shield.com/', 'status': None, 'html': '',
+        'error': 'browser busy: no warm chrome in 180s'}, calls)
+    result = crawl_site('shield.com', fetch=fetch, mode='homepage')
     assert result['error'] is None, result['error']
-    assert len(result['pages']) == 1          # the requests-mode page, as before
+    assert len(result['pages']) == 1          # the requests-mode page
 
 
 def test_crawl_old_style_interstitial_without_config_keeps_old_behaviour():
@@ -726,8 +772,11 @@ def main():
     test_crawl_cf_refused_no_retry()
     test_crawl_cf_browser_unavailable_is_an_error()
     test_crawl_cf_second_try_clears()
-    test_crawl_non_cf_block_keeps_old_behaviour()
-    test_crawl_non_cf_browser_unavailable_keeps_old_behaviour()
+    test_crawl_non_cf_wall_the_browser_was_shown_is_an_error()
+    test_crawl_block_status_on_a_linkless_page_is_an_error()
+    test_crawl_block_status_with_the_real_homepage_is_kept()
+    test_crawl_non_cf_wall_with_no_browser_is_an_error()
+    test_crawl_block_status_real_page_with_no_browser_keeps_the_plain_page()
     test_crawl_old_style_interstitial_without_config_keeps_old_behaviour()
     test_crawl_midcrawl_cf_rechallenge_drops_page()
     test_crawl_midcrawl_non_cf_keeps_raw_page()

@@ -327,7 +327,8 @@ def _crawl_site(query, fetch, on_page_kept, fetch_many=None, session=None,
       - 'deep':      full site crawl (the default) — up to MAX_PAGES pages,
                      depth 2, with browser escalation.
     """
-    from .fetcher import ERR_CHALLENGE_TIMEOUT, POOL_KEY_CSR, is_cloudflare, needs_browser
+    from .fetcher import (ERR_CHALLENGE_TIMEOUT, POOL_KEY_CSR, is_cloudflare, needs_browser,
+                          wall_error)
 
     started = time.monotonic()
     deadline = started + MAX_CRAWL_SECONDS
@@ -395,6 +396,17 @@ def _crawl_site(query, fetch, on_page_kept, fetch_many=None, session=None,
             # nothing to extract and no links to follow - report it instead
             # of returning an empty "success" built from it.
             out['error'] = refetched['error'] or ERR_CHALLENGE_TIMEOUT
+            out['browser_used'] = True
+            return out
+        # ... the browser's page, or the plain fetch's when the browser never
+        # ran (busy pool, dead Chrome): a wall is not a homepage either way.
+        wall = wall_error(refetched if refetched['html'] else result)
+        if wall:
+            # Any other vendor's wall (Akamai, DataDome, PerimeterX, a bare
+            # 403, a region block) that the browser was shown too: the same
+            # rule as Cloudflare's above - a 'blocked: ...' error instead of
+            # a "success" built from the wall's page.
+            out['error'] = wall
             out['browser_used'] = True
             return out
         if refetched['html']:
