@@ -145,8 +145,9 @@ _JSON_LD_TYPE_RE = re.compile(r'ld\+json', re.IGNORECASE)
 def json_ld_nodes(soup):
     """Every object in the page's JSON-LD blocks (the schema.org data most
     CMSs emit in <script type="application/ld+json">): top-level objects,
-    lists, @graph members and nested values (publisher, contactPoint, ...).
-    A block that is no JSON is skipped."""
+    lists, @graph members and nested values (publisher, contactPoint, ...),
+    in the order the page writes them (an object, then what it holds, then
+    the object after it). A block that is no JSON is skipped."""
     out = []
     for script in soup.find_all('script', type=_JSON_LD_TYPE_RE):
         raw = script.string or script.get_text() or ''
@@ -159,9 +160,11 @@ def json_ld_nodes(soup):
             item = stack.pop()
             if isinstance(item, dict):
                 out.append(item)
-                stack.extend(v for v in item.values() if isinstance(v, (dict, list)))
-            elif isinstance(item, list):
-                stack.extend(item)
+                item = list(item.values())
+            if isinstance(item, list):
+                # reversed: the stack hands back its last entry first, and
+                # the first-written object must come out first
+                stack.extend(v for v in reversed(item) if isinstance(v, (dict, list)))
     return out
 
 

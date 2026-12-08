@@ -91,7 +91,7 @@ def is_vendor_email(value, site_domain):
     domain = value.lower().rpartition('@')[2]
     for vendor in _VENDOR_DOMAINS:
         if domain == vendor or domain.endswith('.' + vendor):
-            return site_domain != vendor
+            return (site_domain or '').lower() != vendor
     return False
 
 

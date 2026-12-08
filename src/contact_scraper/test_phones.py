@@ -147,6 +147,14 @@ def test_json_ld_telephone():
                   'https://acme.de/', 'DE')
     assert sorted(h['value'] for h in hits) == ['+4930901820', '+4930901821'], hits
     assert all(h['region_match'] for h in hits)
+    # in the order the page writes them (the first seen wins a tie in ranking)
+    hits = phones([{'@type': 'LocalBusiness', 'telephone': '+49 30 901820',
+                    'contactPoint': [{'@type': 'ContactPoint', 'telephone': '+49 30 901821'},
+                                     {'@type': 'ContactPoint', 'telephone': '+49 30 901822'}]},
+                   {'@type': 'Person', 'telephone': '+49 30 901823'}],
+                  'https://acme.de/', 'DE')
+    assert [h['value'] for h in hits] == ['+4930901820', '+4930901821', '+4930901822',
+                                          '+4930901823'], hits
     # the same number in the page text and in the data: one entry
     html = ('<html><head><script type="application/ld+json">{"@type": "Store", '
             '"telephone": "+49 30 901820"}</script></head><body><p>Tel. 030 901820</p></body></html>')

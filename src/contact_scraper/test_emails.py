@@ -168,6 +168,15 @@ def test_json_ld_emails():
          'contactPoint': {'@type': 'ContactPoint', 'email': 'support@acme-dental.gr'}}]}))
     assert sorted(h['value'] for h in hits) == [
         'office@acme-dental.gr', 'sales@acme-dental.gr', 'support@acme-dental.gr'], hits
+    # in the order the page writes them (the first seen wins a tie in ranking):
+    # an object's own address, then those of what it holds, then the next object's
+    hits = emails(_ld([
+        {'@type': 'Organization', 'email': 'one@acme-dental.gr',
+         'contactPoint': [{'@type': 'ContactPoint', 'email': 'two@acme-dental.gr'},
+                          {'@type': 'ContactPoint', 'email': 'three@acme-dental.gr'}]},
+        {'@type': 'Person', 'email': 'four@acme-dental.gr'}]),
+        _ld({'@type': 'Store', 'email': 'five@acme-dental.gr'}))
+    assert [h['value'].split('@')[0] for h in hits] == ['one', 'two', 'three', 'four', 'five'], hits
     # the same filters as any other address, and values that are no address
     hits = emails(_ld({'@type': 'Organization',
                        'email': ['youremail@example.com', 'not an email', None, 7, '']}))
@@ -199,6 +208,7 @@ def test_vendor_emails():
         assert not is_vendor_email(kept, 'acme-test.com'), kept
     # the vendor's own site lists its own addresses
     assert not is_vendor_email('support@wix.com', 'wix.com')
+    assert not is_vendor_email('Support@Wix.com', 'Wix.com')
     assert is_vendor_email('support@wix.com', 'shopify.com')
 
     html = ('<p>Mail info@acme-test.com</p><p>Demo: support@qodeinteractive.com</p>'
@@ -207,6 +217,9 @@ def test_vendor_emails():
     assert values == ['info@acme-test.com'], values
     html = '<p>Write to <a href="mailto:Support@Wix.com">us</a> or press@wix.com</p>'
     values = [h['value'] for h in extract_emails(build_page('https://www.wix.com/contact', html))]
+    assert values == ['support@wix.com', 'press@wix.com'], values
+    # the page's link in the case a redirect or a typed address gave it
+    values = [h['value'] for h in extract_emails(build_page('https://WWW.Wix.com/contact', html))]
     assert values == ['support@wix.com', 'press@wix.com'], values
 
 

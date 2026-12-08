@@ -166,7 +166,10 @@ def normalize_url(url) -> str:
 def registrable_domain(url_or_host) -> str:
     ext = _tld_extract(url_or_host)
     if ext.registered_domain:
-        return ext.registered_domain
+        # lower case, as the fallback below: tldextract keeps the case a link
+        # was written in ("https://www.Acme.com" -> "Acme.com"), and callers
+        # compare the result with ==
+        return ext.registered_domain.lower()
     # No known suffix (localhost, raw IPs): fall back to the bare host.
     host = urlsplit(url_or_host).netloc if '://' in url_or_host else url_or_host.split('/')[0]
     host = host.lower()

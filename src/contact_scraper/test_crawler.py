@@ -130,6 +130,9 @@ def test_registrable_domain():
     assert registrable_domain('https://shop.acme.com/x') == 'acme.com'
     assert (registrable_domain('https://blog.acme.co.uk')
             == registrable_domain('https://www.acme.co.uk'))
+    # lower case however the link was written: callers compare with ==
+    assert registrable_domain('https://WWW.Acme.Co.UK/About') == 'acme.co.uk'
+    assert registrable_domain('Acme.com') == 'acme.com'
 
 
 def test_classify_page_weight():
