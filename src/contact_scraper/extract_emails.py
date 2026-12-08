@@ -1,13 +1,14 @@
-# Per-page email extraction: mailto hrefs, Cloudflare-protected addresses,
-# plain-text regex matches and a de-obfuscation pass, then false-positive
-# filtering.
+# Per-page email extraction: mailto hrefs, the page's JSON-LD data,
+# Cloudflare-protected addresses, plain-text regex matches and a
+# de-obfuscation pass, then false-positive filtering.
 
 import html
 import re
 from urllib.parse import unquote
 
 from .aggregate import email_with_real_ending
-from .html_text import in_footer, scan_safe_text
+from .crawler import registrable_domain
+from .html_text import in_footer, json_ld_values, scan_safe_text
 from .social_regexes import (
     EMAIL_REGEX,
     EMAIL_REGEX_GLOBAL,
@@ -66,6 +67,33 @@ def is_placeholder_email(value):
         return True
     return any(domain == blocked or domain.endswith('.' + blocked)
                for blocked in _BLOCKED_DOMAINS)
+
+
+# Theme makers, site builders and web-standards bodies. Their addresses reach
+# a business's pages as demo text nobody replaced ("support@qodeinteractive.com"
+# in a theme's contact block), platform boilerplate and markup credits, never
+# as the business's own contact. Matched as domain suffixes like
+# _BLOCKED_DOMAINS, but kept on the vendor's own site: wix.com's pages do
+# list Wix's addresses.
+_VENDOR_DOMAINS = (
+    'qodeinteractive.com', 'templatemonster.com', 'themeforest.net',
+    'envato.com', 'elementor.com', 'themeht.com',
+    'wix.com', 'wixpress.com', 'squarespace.com', 'shopify.com',
+    'godaddy.com', 'wordpress.com', 'wordpress.org', 'woocommerce.com',
+    'cloudflare.com', 'googleapis.com',
+    'w3.org', 'schema.org',
+)
+
+
+def is_vendor_email(value, site_domain):
+    """True when the address is on a _VENDOR_DOMAINS domain and the site
+    being read (`site_domain`, its registrable domain) is not that vendor."""
+    domain = value.lower().rpartition('@')[2]
+    for vendor in _VENDOR_DOMAINS:
+        if domain == vendor or domain.endswith('.' + vendor):
+            return site_domain != vendor
+    return False
+
 
 _LOOKALIKE_TRANSLATION = str.maketrans({
     '＠': '@',  # fullwidth commercial at
@@ -131,18 +159,22 @@ def extract_emails(page):
     # -> [{'value', 'from_href', 'in_footer'}], discovery order, deduped by
     # value with flags OR-merged.
     hits = {}
+    site_domain = registrable_domain(page.url)
+
+    def junk(value):
+        return _is_false_positive(value) or is_vendor_email(value, site_domain)
 
     def add(candidate, from_href, footer):
         if not EMAIL_REGEX.fullmatch(candidate):
             return
         value = candidate.lower()
-        if _is_false_positive(value):
+        if junk(value):
             return
         # page text glues the next word on ("...acme.com" + "Contact"): the
         # address with its real ending, or none for a made-up ending. After
         # the asset check: logo@2x.png must not become logo@2x.pn
         value = email_with_real_ending(value)
-        if value is None or _is_false_positive(value):
+        if value is None or junk(value):
             return
         hit = hits.get(value)
         if hit:
@@ -164,6 +196,11 @@ def extract_emails(page):
         addr = EMAIL_URL_PREFIX_REGEX.sub('', anchor['href'])
         addr = unquote(addr).split('?', 1)[0].strip()
         add(addr, True, anchor['in_footer'])
+
+    # schema.org data states the address outright ("email": "info@acme.com"),
+    # often on a page that shows only a contact form: as explicit as a mailto.
+    for addr in json_ld_values(page, 'email', 'mailto:'):
+        add(addr, True, False)
 
     # Static HTML never runs Cloudflare's email-decode.min.js, so the visible
     # text is the literal "[email protected]" placeholder; decoding the

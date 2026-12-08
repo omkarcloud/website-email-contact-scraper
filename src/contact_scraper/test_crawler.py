@@ -74,6 +74,40 @@ def test_keyword_buckets_tech_pages():
     assert keyword_score('/products/widget-a', 'Read more') == 10
 
 
+def test_keyword_buckets_other_languages():
+    # A site names its contact page in its own language; each of these scored
+    # 10 (a page key_pages never opens) before its word was listed.
+    contact = ('contatti', 'contatto', 'contattaci', 'contato', 'contatos',
+               'fale-conosco', 'contactanos', 'contactenos', 'contactar',
+               'contacte-nos', 'contacter', 'nous-contacter', 'contactez-nous',
+               'contacts', 'kontakty', 'kontak', 'kontakt-oss', 'kontakt-os',
+               'kontakta-oss', 'iletisim', 'bize-ulasin', 'kapcsolat',
+               'yhteystiedot', 'hubungi-kami', 'lien-he', 'epikoinonia',
+               'epikoinwnia')
+    imprint = ('aviso-legal', 'note-legali')
+    about = ('over-ons', 'chi-siamo', 'quienes-somos', 'sobre-nosotros',
+             'nosotros', 'quem-somos', 'sobre-nos', 'a-propos',
+             'qui-sommes-nous', 'o-nas', 'hakkimizda', 'om-oss', 'om-os')
+    for words, score in ((contact, 100), (imprint, 90), (about, 80),
+                         (('datenschutz',), 40)):
+        for word in words:
+            assert keyword_score(f'/{word}', '') == score, word
+            assert keyword_score(f'/it/{word}.html', '') == score, word
+    # a plain depth-1 link to any contact / imprint / about page is a wave-1 fetch
+    assert score_link('/chi-siamo', '', False, False, 1) >= 60
+    # the link's text alone, as the page writes it
+    for text in ('Contatti', 'Fale conosco', 'Nous contacter', 'Contactez-nous',
+                 'Kontakt oss', 'Lien he'):
+        assert keyword_score('/p/7', text) == 100, text
+    assert keyword_score('/p/7', 'Chi siamo') == 80
+    assert keyword_score('/p/7', 'Over ons') == 80
+    assert classify_page_weight(keyword_score('/contatti', ''), False) == 'contact'
+    # whole segments only: a word inside a longer slug is no page of that kind
+    for path in ('/contatti-utili-per-turisti', '/p/chi-siamo-noi', '/kontakty-optom',
+                 '/sobre', '/enquiry'):
+        assert keyword_score(path, '') == 10, path
+
+
 def test_normalize_url():
     n = normalize_url('https://www.Acme.com/Contact/?utm_source=nl&b=2&a=1#team')
     assert n == 'https://acme.com/Contact?a=1&b=2', n
@@ -746,6 +780,7 @@ def test_crawl_midcrawl_non_cf_keeps_raw_page():
 
 
 def main():
+    test_keyword_buckets_other_languages()
     test_score_link()
     test_keyword_buckets_tech_pages()
     test_normalize_url()

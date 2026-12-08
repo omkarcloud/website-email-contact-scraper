@@ -128,6 +128,32 @@ def test_text_noise_never_valid():
         assert junk not in values, (junk, values)
 
 
+def test_json_ld_telephone():
+    # schema.org "telephone" is the business's number stated outright; it was
+    # never read. National format is read with the site's country.
+    import json
+
+    def phones(data, url, region):
+        html = (f'<html><head><script type="application/ld+json">{json.dumps(data)}</script>'
+                '</head><body><p>Book a visit</p></body></html>')
+        return extract_phones(build_page(url, html), region)
+
+    hits = phones({'@type': 'Dentist', 'name': 'Acme', 'telephone': '+30 210 1234567'},
+                  'https://acme.gr/', None)
+    assert [h['value'] for h in hits] == ['+302101234567'], hits
+    assert hits[0]['from_href'] is True
+    hits = phones({'@type': 'LocalBusiness', 'telephone': ['tel:030 901820', 'n/a'],
+                   'contactPoint': [{'@type': 'ContactPoint', 'telephone': '+49 30 901821'}]},
+                  'https://acme.de/', 'DE')
+    assert sorted(h['value'] for h in hits) == ['+4930901820', '+4930901821'], hits
+    assert all(h['region_match'] for h in hits)
+    # the same number in the page text and in the data: one entry
+    html = ('<html><head><script type="application/ld+json">{"@type": "Store", '
+            '"telephone": "+49 30 901820"}</script></head><body><p>Tel. 030 901820</p></body></html>')
+    hits = extract_phones(build_page('https://acme.de/', html), 'DE')
+    assert [h['value'] for h in hits] == ['+4930901820'], hits
+
+
 def main():
     test_region_from_domain()
     result = extract_phones(load_fixture_page(), region='DE')
@@ -140,6 +166,7 @@ def main():
     test_text_noise_never_valid()
     test_audit_precision_canary()
     test_tel_href_union_when_phonenumbers_rejects()
+    test_json_ld_telephone()
 
 
 if __name__ == '__main__':

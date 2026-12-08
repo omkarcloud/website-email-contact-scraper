@@ -81,17 +81,43 @@ _tld_extract = tldextract.TLDExtract(suffix_list_urls=())
 # `contact_page`.
 CONTACT_PAGE_SCORE = 100
 
+# The page names of other languages, as sites write them in a link (plain
+# ASCII slugs): Italian contatti / chi-siamo / note-legali, Spanish and
+# Portuguese contactanos / contato / fale-conosco / quienes-somos /
+# quem-somos / aviso-legal, French nous-contacter / a-propos, Dutch over-ons,
+# Nordic kontakt-oss / om-oss, Turkish iletisim / hakkimizda, Czech and
+# Russian kontakty / o-nas, Hungarian kapcsolat, Finnish yhteystiedot,
+# Indonesian kontak / hubungi-kami, Vietnamese lien-he, Greek epikoinonia.
+# Without its word a site's contact page scores 10 and key_pages never
+# opens it.
+_CONTACT_WORDS = (
+    r'contact(-?(us|details|form|info|sales))?|contacts'
+    r'|kontakt(formular|-aufnehmen)?|kontakt-oss?|kontakta-oss|kontakty|kontak'
+    r'|contactos?|contactanos|contactenos|contactar|contacte-nos'
+    r'|contatti|contatto|contattaci|contatos?|fale-conosco'
+    r'|contacter|nous-contacter|contactez-nous'
+    r'|iletisim|bize-ulasin|kapcsolat|yhteystiedot|hubungi-kami|lien-he'
+    r'|epikoinonia|epikoinwnia'
+    r'|get-in-touch|reach-us')
+_IMPRINT_WORDS = (
+    r'impressum|imprint|legal-notice|mentions-legales|aviso-legal|note-legali')
+_ABOUT_WORDS = (
+    r'about(-?us)?|team|our-team|meet-the-team|people|company|who-we-are'
+    r'|ueber-uns|uber-uns|ber-uns|over-ons'
+    r'|chi-siamo|quienes-somos|sobre-nosotros|nosotros|quem-somos|sobre-nos'
+    r'|a-propos|qui-sommes-nous|o-nas|hakkimizda|om-oss?')
+
 _KEYWORD_BUCKETS = [
-    (CONTACT_PAGE_SCORE, re.compile(r'^(contact(-?(us|details|form|info|sales))?|kontakt(formular|-aufnehmen)?|contactos?|get-in-touch|reach-us)$')),
-    (90,  re.compile(r'^(impressum|imprint|legal-notice|mentions-legales)$')),
-    (80,  re.compile(r'^(about(-?us)?|team|our-team|meet-the-team|people|company|who-we-are|ueber-uns|uber-uns|ber-uns)$')),
+    (CONTACT_PAGE_SCORE, re.compile(rf'^({_CONTACT_WORDS})$')),
+    (90,  re.compile(rf'^({_IMPRINT_WORDS})$')),
+    (80,  re.compile(rf'^({_ABOUT_WORDS})$')),
     # 70 = the tech-detection targets (job boards, blog CMSes live there).
     # Exactly 70 on purpose: a depth-1 plain link scores 70-10 = 60 =
     # FIRST_WAVE_MIN_SCORE, so these are guaranteed wave-1 fetches; staying
     # below 80 keeps classify_page_weight at 'other'.
     (70,  re.compile(r'^(careers?|jobs|blog|news)$')),
     (60,  re.compile(r'^(support|help(-center)?|customer-service|locations?|stores?|offices?)$')),
-    (40,  re.compile(r'^(privacy(-policy)?|terms(-of-(service|use))?|legal)$')),
+    (40,  re.compile(r'^(privacy(-policy)?|datenschutz|terms(-of-(service|use))?|legal)$')),
 ]
 
 

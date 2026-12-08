@@ -1,10 +1,11 @@
 # Standalone unit tests for extract_emails (zero network):
 #   python3 -m src.contact_scraper.test_emails
 
+import json
 import os
 
 from .extract_emails import (decode_cfemail, deobfuscate_text, extract_emails,
-                             is_placeholder_email)
+                             is_placeholder_email, is_vendor_email)
 from .html_text import build_page
 
 _FIXTURES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
@@ -145,6 +146,70 @@ def test_glued_and_made_up_endings():
     assert values == ['hello+support@acme-test.com', 'team@acme-test.co.uk'], values
 
 
+def _ld(data):
+    raw = data if isinstance(data, str) else json.dumps(data)
+    return f'<script type="application/ld+json">{raw}</script>'
+
+
+def test_json_ld_emails():
+    # The schema.org block most CMSs emit names the business's address even
+    # when the page shows only a contact form; it was read for the company
+    # block and never for emails.
+    def emails(*blocks, url='https://acme-dental.gr/'):
+        html = f'<html><head>{"".join(blocks)}</head><body><p>Book a visit</p></body></html>'
+        return extract_emails(build_page(url, html))
+
+    hits = emails(_ld({'@type': 'Dentist', 'name': 'Acme Dental', 'email': 'Info@Acme-Dental.gr'}))
+    assert hits == [{'value': 'info@acme-dental.gr', 'from_href': True, 'in_footer': False}], hits
+    # a list, the mailto: form, a nested contactPoint, a @graph member
+    hits = emails(_ld({'@graph': [
+        {'@type': 'WebSite', 'name': 'x'},
+        {'@type': 'Organization', 'email': ['mailto:sales@acme-dental.gr', 'office@acme-dental.gr'],
+         'contactPoint': {'@type': 'ContactPoint', 'email': 'support@acme-dental.gr'}}]}))
+    assert sorted(h['value'] for h in hits) == [
+        'office@acme-dental.gr', 'sales@acme-dental.gr', 'support@acme-dental.gr'], hits
+    # the same filters as any other address, and values that are no address
+    hits = emails(_ld({'@type': 'Organization',
+                       'email': ['youremail@example.com', 'not an email', None, 7, '']}))
+    assert hits == [], hits
+    # a broken block costs nothing; the next block is still read
+    hits = emails(_ld('{"@type": "Organization", "email": '), _ld('[1, 2]'), _ld('"text"'),
+                  _ld({'@type': 'Store', 'email': 'shop@acme-dental.gr'}))
+    assert [h['value'] for h in hits] == ['shop@acme-dental.gr'], hits
+    # also seen in the page text: one hit, href-grade
+    html = (f'<html><head>{_ld({"@type": "Store", "email": "shop@acme-dental.gr"})}</head>'
+            '<body><footer>shop@acme-dental.gr</footer></body></html>')
+    hits = extract_emails(build_page('https://acme-dental.gr/', html))
+    assert hits == [{'value': 'shop@acme-dental.gr', 'from_href': True, 'in_footer': False}], hits
+
+
+def test_vendor_emails():
+    # Theme demo text, platform boilerplate and markup credits: never the
+    # business's own address (each of these came out as a real email before).
+    for dropped in ('support@qodeinteractive.com', 'x@templatemonster.com', 'site-policy@w3.org',
+                    'help@themeforest.net', 'a@envato.com', 'a@elementor.com', 'a@themeht.com',
+                    'support@wix.com', 'a@sentry.wixpress.com', 'a@squarespace.com',
+                    'a@shopify.com', 'abuse@godaddy.com', 'a@wordpress.com', 'a@wordpress.org',
+                    'a@woocommerce.com', 'abuse@cloudflare.com', 'a@fonts.googleapis.com',
+                    'a@schema.org'):
+        assert is_vendor_email(dropped, 'acme-test.com'), dropped
+    # a name that only resembles a vendor's is a real address
+    for kept in ('info@acme-test.com', 'jo@mywix.com', 'jo@shopify.com.acme-test.com',
+                 'jo@notw3.org', 'jo@gmail.com'):
+        assert not is_vendor_email(kept, 'acme-test.com'), kept
+    # the vendor's own site lists its own addresses
+    assert not is_vendor_email('support@wix.com', 'wix.com')
+    assert is_vendor_email('support@wix.com', 'shopify.com')
+
+    html = ('<p>Mail info@acme-test.com</p><p>Demo: support@qodeinteractive.com</p>'
+            '<footer><a href="mailto:hi@templatemonster.com">theme</a> site-policy@w3.org</footer>')
+    values = [h['value'] for h in extract_emails(build_page('https://acme-test.com/', html))]
+    assert values == ['info@acme-test.com'], values
+    html = '<p>Write to <a href="mailto:Support@Wix.com">us</a> or press@wix.com</p>'
+    values = [h['value'] for h in extract_emails(build_page('https://www.wix.com/contact', html))]
+    assert values == ['support@wix.com', 'press@wix.com'], values
+
+
 def main():
     test_decode_cfemail()
     test_deobfuscate_text()
@@ -153,6 +218,8 @@ def main():
     test_cloudflare_fixture()
     test_hostile_pages()
     test_glued_and_made_up_endings()
+    test_json_ld_emails()
+    test_vendor_emails()
 
 
 if __name__ == '__main__':

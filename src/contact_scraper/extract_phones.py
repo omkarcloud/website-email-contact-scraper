@@ -3,8 +3,9 @@
 # bucket existed once but is not part of the product any more).
 #
 # Candidates come from tel:-style hrefs, extra href-grade strings (e.g. wa.me
-# numbers fed in by the socials extractor) and page text (the wide phone
-# regexes unioned with phonenumbers.PhoneNumberMatcher).
+# numbers fed in by the socials extractor), the "telephone" values of the
+# page's JSON-LD data and page text (the wide phone regexes unioned with
+# phonenumbers.PhoneNumberMatcher).
 #
 # Classification note: phonenumbers.is_valid_number alone over-accepts when a
 # bare national-format candidate is parsed with the ccTLD fallback region
@@ -19,7 +20,7 @@ from urllib.parse import unquote
 import phonenumbers
 import tldextract
 
-from .html_text import scan_safe_text
+from .html_text import json_ld_values, scan_safe_text
 from .social_regexes import (
     PHONE_MIN_DIGITS,
     PHONE_REGEX,
@@ -87,7 +88,9 @@ def _candidates(page, region, extra_candidates):
             if value:
                 out.append({'value': value, 'from_href': True,
                             'in_footer': anchor['in_footer'], 'matcher': False})
-    for extra in extra_candidates:
+    # schema.org "telephone" states the number outright, often in national
+    # format ("210 1234567"): href-grade, so the site's country may read it
+    for extra in [*extra_candidates, *json_ld_values(page, 'telephone', 'tel:')]:
         value = str(extra).strip()
         if value:
             out.append({'value': value, 'from_href': True,

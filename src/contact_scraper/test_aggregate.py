@@ -188,6 +188,41 @@ def test_free_mail_penalty():
     assert [e['is_likely_official'] for e in out['emails']] == [True, False, False]
 
 
+def test_free_mail_named_after_the_site():
+    # A bakery with no mailbox on its own domain: its gmail carries the
+    # site's name, so it outranks the web designer's footer address (which
+    # took the official flag before) instead of sinking below it.
+    p = page('https://acmebakery.gr/', 'homepage', is_homepage=True,
+             emails=[email_hit('hello@webstudio.gr', in_footer=True),
+                     email_hit('acmebakery@gmail.com')])
+    out = build_output('acmebakery.gr', [p])
+    assert [e['value'] for e in out['emails']] == [
+        'acmebakery@gmail.com', 'hello@webstudio.gr']
+    assert [e['is_likely_official'] for e in out['emails']] == [True, False]
+
+    def bonus(value, domain):
+        out = build_output(domain, [page(f'https://{domain}/x',
+                                         emails=[email_hit('z@othercorp.com'), email_hit(value)])])
+        return [e['value'] for e in out['emails']].index(value) == 0
+
+    # letters and digits compared; one name holding the other counts from 5 letters
+    for value, domain in (('acme.bakery@gmail.com', 'acme-bakery.gr'),
+                          ('acmebakeryathens@yahoo.com', 'www.acmebakery.gr'),
+                          ('info.acmebakery@outlook.com', 'acmebakery.co.uk'),
+                          ('drsmith@gmail.com', 'drsmithdental.com'),
+                          ('abc@gmail.com', 'abc.com')):
+        assert bonus(value, domain), (value, domain)
+    # a person's address, or a short name inside it by chance, still sinks
+    for value, domain in (('john@gmail.com', 'acmebakery.gr'),
+                          ('martin@gmail.com', 'art.gr'),
+                          ('info@gmail.com', 'infosystems.com')):
+        assert not bonus(value, domain), (value, domain)
+    # an address on the site's own domain still wins over the named gmail
+    p = page('https://acmebakery.gr/', emails=[email_hit('acmebakery@gmail.com'),
+                                               email_hit('info@acmebakery.gr')])
+    assert build_output('acmebakery.gr', [p])['emails'][0]['value'] == 'info@acmebakery.gr'
+
+
 def test_phone_semantic_merge():
     # national tel: digits entry and the E164 form of the same number fold
     # into one E164-valued entry across pages
@@ -259,6 +294,7 @@ def main():
     test_footer_social_outranks_blog_social()
     test_sources_capped_at_ten()
     test_free_mail_penalty()
+    test_free_mail_named_after_the_site()
     test_phone_semantic_merge()
     test_tie_break_first_seen()
     test_email_with_real_ending()

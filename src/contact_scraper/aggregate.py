@@ -93,7 +93,27 @@ def _prominence_score(entry):
     return score
 
 
-def _email_bonus(value, site_domain):
+# Shortest name that counts when one of (mailbox name, site name) only
+# CONTAINS the other: "art" (art.gr) is inside "martin@gmail.com" by chance.
+NAMED_AFTER_MIN_LEN = 5
+
+
+def _named_after_site(local, domain_label):
+    """True when a mailbox name is the site's name: acmebakery@ or
+    acme.bakery@ for acme-bakery.gr (letters and digits compared), or one
+    holding the other (acmebakeryathens@, drsmith@ for drsmithdental.com)
+    when the shorter is NAMED_AFTER_MIN_LEN or longer."""
+    name = _NON_ALNUM_RE.sub('', local.lower())
+    site = _NON_ALNUM_RE.sub('', (domain_label or '').lower())
+    if not name or not site:
+        return False
+    if name == site:
+        return True
+    shorter, longer = sorted((name, site), key=len)
+    return len(shorter) >= NAMED_AFTER_MIN_LEN and shorter in longer
+
+
+def _email_bonus(value, site_domain, domain_label=''):
     local, _, mail_host = value.lower().rpartition('@')
     ext = _tld_extract(mail_host)
     registrable = ext.registered_domain.lower() if ext.registered_domain else mail_host
@@ -103,7 +123,12 @@ def _email_bonus(value, site_domain):
     if local in GENERIC_LOCAL_PARTS:
         bonus += 1
     if ext.domain.lower() in FREE_MAIL_LABELS or registrable in FREE_MAIL_DOMAINS:
-        bonus -= 2
+        # a small business often has no mailbox on its own domain: its
+        # acmebakery@gmail.com is as much the site's own address as
+        # info@acmebakery.gr, and must not sink below a third party's (the
+        # web designer's footer credit). Any other free-mail address is
+        # more likely a person's.
+        bonus += 4 if _named_after_site(local, domain_label) else -2
     return bonus
 
 
@@ -392,7 +417,7 @@ def build_output(domain, page_records, technologies=None,
     out['contact_page'] = contact_page
     out['emails'] = _finalize(
         _merge(_hits(page_records, 'emails'), 'value'),
-        lambda e: _email_bonus(e['value'], site_domain))
+        lambda e: _email_bonus(e['value'], site_domain, domain_label))
     valid_phones = _fold_valid_variants(_merge(_hits(page_records, 'phones'), 'key'))
     out['phones'] = _finalize(valid_phones, _phone_bonus)
 

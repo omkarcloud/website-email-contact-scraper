@@ -4,8 +4,10 @@
 # (so "<b>john</b>@x.com" stays "john@x.com") while block elements break
 # lines - bs4's get_text can't do both, hence the manual walk.
 
+import json
 import re
 from dataclasses import dataclass
+from functools import cached_property
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
@@ -31,6 +33,12 @@ class Page:
     soup: BeautifulSoup
     text: str       # flattened plain text (soup_to_text)
     anchors: list   # [{'href', 'resolved', 'text', 'in_footer', 'in_nav'}]
+
+    @cached_property
+    def json_ld(self):
+        # every object of the page's JSON-LD blocks (json_ld_nodes), parsed
+        # once for the company, email and phone extractors
+        return json_ld_nodes(self.soup)
 
 
 # lxml parses large pages ~5-10x faster than the pure-Python html.parser;
@@ -129,6 +137,51 @@ def anchors_with_context(soup, base_url):
             'in_nav': in_nav(a),
         })
     return out
+
+
+_JSON_LD_TYPE_RE = re.compile(r'ld\+json', re.IGNORECASE)
+
+
+def json_ld_nodes(soup):
+    """Every object in the page's JSON-LD blocks (the schema.org data most
+    CMSs emit in <script type="application/ld+json">): top-level objects,
+    lists, @graph members and nested values (publisher, contactPoint, ...).
+    A block that is no JSON is skipped."""
+    out = []
+    for script in soup.find_all('script', type=_JSON_LD_TYPE_RE):
+        raw = script.string or script.get_text() or ''
+        try:
+            data = json.loads(raw)
+        except (ValueError, TypeError, RecursionError):
+            continue
+        stack = [data]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, dict):
+                out.append(item)
+                stack.extend(v for v in item.values() if isinstance(v, (dict, list)))
+            elif isinstance(item, list):
+                stack.extend(item)
+    return out
+
+
+def json_ld_values(page, key, scheme):
+    """The strings the page's JSON-LD objects hold under `key` ("email",
+    "telephone"; one string or a list of them), in page order and without
+    repeats. A leading `scheme` ("mailto:", "tel:") is cut: some sites write
+    the link form there."""
+    out = {}
+    for node in page.json_ld:
+        value = node.get(key)
+        for item in value if isinstance(value, list) else [value]:
+            if not isinstance(item, str):
+                continue
+            item = item.strip()
+            if item.lower().startswith(scheme):
+                item = item[len(scheme):].strip()
+            if item:
+                out.setdefault(item)
+    return list(out)
 
 
 _META_DESCRIPTION_NAME_RE = re.compile(r'^description$', re.IGNORECASE)
