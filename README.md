@@ -123,10 +123,10 @@ Pages are fetched with fast HTTP first. When a site renders with JavaScript or s
 
 ## 🔍 Exploring the Data Without Installing
 
-The same scraper is published on RapidAPI, and its playground is the easiest place to see a full response before you set anything up. Once the data looks right, run it locally for **unlimited free** contacts.
+The same scraper is hosted on Omkar Cloud, and its playground is the easiest place to see a full response before you set anything up. Once the data looks right, run it locally for **unlimited free** contacts.
 
-1. [Subscribe to the free plan](https://rapidapi.com/pradeepbardiya13/api/website-social-scraper-api/pricing) — 200 requests/month, no credit card.
-2. [Open the playground](https://rapidapi.com/pradeepbardiya13/api/website-social-scraper-api/playground/apiendpoint_7d6be0cc-b57d-47dd-87c4-86cf437b1adb) — Website Contacts is pre-filled with `vercel.com`. Click **Test Endpoint** to see the full response.
+1. [Open the playground](https://www.omkar.cloud/tools/website-email-contact-scraper/playground?utm_source=github&utm_medium=readme&utm_campaign=website-email-contact-scraper&utm_content=exploring-data) and click **Get Live Data** to see the full response for a sample website. No sign-up needed.
+2. [Sign up free](https://www.omkar.cloud/auth/sign-up?redirect=/tools/website-email-contact-scraper/playground&utm_source=github&utm_medium=readme&utm_campaign=website-email-contact-scraper&utm_content=exploring-data-sign-up) for 200 requests every month, no credit card.
 3. Happy with it? Clone the repo above and scrape as many websites as you like, for free.
 
 ## 💬 Have Questions? We Have Answers.
